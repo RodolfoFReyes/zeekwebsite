@@ -43,6 +43,12 @@ older "Instagram Login" setup.
    Tester invites*.
 4. **Token:** *Generate token*. The account owner signs in themselves and shares the Instagram account.
    **Leave "Allow access to messages" off:** with it off, the token can't touch DMs. The token never expires.
+   **Remote option** (the owner isn't with you): in the configuration step, save the Redirect URL
+   `https://powrathlete.com/`, and add `powrathlete.com` under *App settings → Basic → App domains*. Send the
+   owner the **Login URL** shown there. After approving, they land on powrathlete.com with `?code=...` in the
+   address bar and send you that address (it works once, for 1 hour, and is useless without the app secret).
+   Then run `bash scripts/connect-instagram.sh`: it swaps the code for the token and saves it as the secret
+   without ever showing it.
 5. **Secret:** repo *Settings → Secrets and variables → Actions* → `IG_ACCESS_TOKEN` = the token.
    If the token covers more than one Instagram account, also add a repository **variable** `IG_USERNAME`.
 6. **Pages source:** repo *Settings → Pages → Build and deployment → Source: GitHub Actions*
