@@ -3,3 +3,7 @@ Zeek_Website_*/
 
 # Mac clutter
 .DS_Store
+
+# Instagram feed is built at deploy time and never committed
+instagram/
+_site/

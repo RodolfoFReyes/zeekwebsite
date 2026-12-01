@@ -22,6 +22,8 @@ body{margin:0;background:#0A090D}
 a{color:#EEF0F4}a:hover{color:#FFFFFF}
 @media (max-width: 640px){.site-header{position:static !important}.site-links{column-gap:20px !important;font-size:13px !important}}
 html{scroll-behavior:smooth}
+instagram-feed{--ig-gap:16px;--ig-radius:6px;--ig-accent:#FF3EA5;--ig-placeholder:#16141B;--ig-font:Inter,system-ui,sans-serif}
+instagram-feed::part(tile){border:1px solid #332E3B}
 </style>
 </head>
 <body>
@@ -386,6 +388,19 @@ html{scroll-behavior:smooth}
 </section>
 
 
+<section id="instagram" aria-labelledby="instagram-title" hidden style="border-top: 1px solid #27232F">
+<div style="max-width: 1240px; margin: 0 auto; padding: 112px 24px; display: flex; flex-direction: column; gap: 40px">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 32px">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<p style="margin: 0; font-size: 14px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: #A66BFF">On Instagram</p>
+<h2 id="instagram-title" style="margin: 0; font-family: Anton, Impact, sans-serif; font-weight: 400; font-size: clamp(44px, 6vw, 80px); line-height: 0.95; text-transform: uppercase">Latest from @zeekbrawler</h2>
+</div>
+<a href="https://www.instagram.com/zeekbrawler/" target="_blank" rel="noopener" style="text-decoration: none; border: 1px solid #4A4556; font-weight: 700; font-size: 15px; letter-spacing: 0.06em; text-transform: uppercase; padding: 14px 24px; border-radius: 4px">Follow on Instagram</a>
+</div>
+<instagram-feed src="instagram/feed.json" layout="carousel" limit="12" slides-per-view="4" captions="hover"></instagram-feed>
+</div>
+</section>
+
 <section style="border-top: 1px solid #27232F">
 <div style="max-width: 1240px; margin: 0 auto; padding: 112px 24px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 28px">
 <h2 style="margin: 0; font-family: Anton, Impact, sans-serif; font-weight: 400; font-size: clamp(48px, 8vw, 112px); line-height: 0.92; text-transform: uppercase">Your comeback<br><span style="color: #FF3EA5">starts today.</span></h2>
@@ -421,6 +436,11 @@ document.querySelectorAll('#results article').forEach(function(card){
     });
   });
 });
+// Show the Instagram section only once posts load; if the feed is missing or empty it stays hidden.
+document.addEventListener('ig-loaded',function(e){
+  if(e.detail&&e.detail.items&&e.detail.items.length) document.getElementById('instagram').hidden=false;
+});
 </script>
+<script type="module" src="assets/instagram-feed.js"></script>
 </body>
 </html>
