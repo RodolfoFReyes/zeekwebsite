@@ -102,15 +102,17 @@ const STYLES = `
   mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); }
 .track.dragging .tile { pointer-events: none; }
 .track img { -webkit-user-drag: none; }
-@container (max-width: 700px) { .track { --per: var(--per-md); } }
+/* Fewer, larger posts as the space narrows (tablets 3, small tablets 2, phones 1 with a peek). */
+@container (max-width: 900px) { .track { --per: var(--per-md); } }
+@container (max-width: 560px) { .track { --per: var(--per-sm); } }
 @container (max-width: 420px) { .track { --per: 1.15; } }
 
 /* Dots double as the autoplay timer: the active one stretches and fills. */
 .controls { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: calc(var(--ig-gap, 12px) + 10px); }
-.dots { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+.dots { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; }
 .dot { position: relative; width: 8px; height: 8px; padding: 0; border: 0; border-radius: 999px; cursor: pointer;
   background: var(--ig-dot, rgba(128,128,128,.45)); transition: width .35s ease; }
-.dot::before { content: ""; position: absolute; inset: -10px -4px; } /* bigger tap target */
+.dot::before { content: ""; position: absolute; inset: -12px -5px; } /* bigger tap target */
 .dot .fill { position: absolute; inset: 0; border-radius: inherit; transform: scaleX(0); transform-origin: left;
   background: var(--ig-progress, var(--ig-accent, #0095f6)); }
 .dot[aria-current="true"] { width: 30px; }
@@ -118,7 +120,7 @@ const STYLES = `
 .autoplay .dot[aria-current="true"] .fill { animation: ig-fill var(--interval) linear forwards; }
 .autoplay.paused .dot[aria-current="true"] .fill { animation-play-state: paused; }
 @keyframes ig-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-.toggle { flex: none; width: 34px; height: 34px; padding: 9px; border-radius: 50%; cursor: pointer; display: grid; place-items: center;
+.toggle { flex: none; width: 40px; height: 40px; padding: 11px; border-radius: 50%; cursor: pointer; display: grid; place-items: center;
   border: 1px solid var(--ig-dot, rgba(128,128,128,.45)); background: transparent; color: inherit; }
 .dot:focus-visible, .toggle:focus-visible { outline: 3px solid var(--ig-accent, #0095f6); outline-offset: 3px; }
 
@@ -387,7 +389,7 @@ class InstagramFeed extends HTMLElement {
       'aria-roledescription': 'carousel',
       'aria-label': 'Instagram posts',
       tabindex: '0',
-      style: { '--per-lg': per, '--per-md': Math.min(per, 2) },
+      style: { '--per-lg': per, '--per-md': Math.min(per, 3), '--per-sm': Math.min(per, 2) },
     });
     for (const isCopy of loop ? [true, false, true] : [false]) track.append(...items.map((i) => tileFor(i, isCopy)));
 
