@@ -106,18 +106,55 @@ async function checkPermissions(token) {
   }
 }
 
+const shortcodeOf = (permalink) => permalink?.match(/instagram\.com\/(?:[\w.]+\/)?(?:p|reel|tv)\/([\w-]+)/)?.[1] ?? null;
+
+// Posts hidden by hand: comma-separated shortcodes (the part after /p/ or /reel/ in
+// the post's link), from the IG_HIDE repository variable.
+const HIDDEN = new Set((process.env.IG_HIDE ?? '').split(/[\s,]+/).filter(Boolean));
+
+// Trial reels are shown only to non-followers and never appear on the profile, so
+// they're excluded. The API has no "trial" flag; the signal is is_shared_to_feed,
+// which is false for reels that aren't on the account's feed.
+function exclusionReason(m) {
+  if (HIDDEN.has(shortcodeOf(m.permalink))) return 'hidden (IG_HIDE)';
+  if (m.is_shared_to_feed === false) return 'not shared to feed (trial reel)';
+  return null;
+}
+
 async function fetchPosts(token, igId) {
-  const fields = 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,children{media_type,media_url,thumbnail_url}';
-  const items = [];
-  let next = graphUrl(`${igId}/media`, token, { fields, limit: MAX_ITEMS });
-  for (let page = 0; next && items.length < MAX_ITEMS && page < 5; page++) {
-    const body = await getJson(next);
-    items.push(...(body.data ?? []));
+  const base = 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,is_shared_to_feed,children{media_type,media_url,thumbnail_url}';
+  const pageSize = Math.min(50, MAX_ITEMS * 2); // headroom for excluded posts
+  // media_product_type is documented for Facebook Login only; drop it if this API rejects it.
+  let fields = `${base},media_product_type`;
+  let next = graphUrl(`${igId}/media`, token, { fields, limit: pageSize });
+  const kept = [];
+  const excluded = [];
+  for (let page = 0; next && kept.length < MAX_ITEMS && page < 5; page++) {
+    let body;
+    try {
+      body = await getJson(next);
+    } catch (err) {
+      if (page > 0 || fields === base || err.code !== 100) throw err;
+      fields = base;
+      next = graphUrl(`${igId}/media`, token, { fields, limit: pageSize });
+      body = await getJson(next);
+    }
+    for (const m of body.data ?? []) {
+      const reason = exclusionReason(m);
+      (reason ? excluded : kept).push({ m, reason });
+    }
     next = body.paging?.next ?? null;
   }
 
+  for (const { m, reason } of excluded) console.log(`Excluded ${shortcodeOf(m.permalink) ?? m.id}: ${reason}`);
+  console.log(`Posts checked: ${kept.length + excluded.length}; kept ${Math.min(kept.length, MAX_ITEMS)}, excluded ${excluded.length}.`);
+  // One line per kept post, so exclusions can be checked against the profile.
+  for (const { m } of kept.slice(0, MAX_ITEMS)) {
+    console.log(`  kept ${shortcodeOf(m.permalink) ?? m.id}  ${m.media_product_type ?? m.media_type}  shared_to_feed=${m.is_shared_to_feed ?? 'n/a'}`);
+  }
+
   const imageOf = (m) => (m.media_type === 'VIDEO' ? m.thumbnail_url : m.media_url);
-  return items.slice(0, MAX_ITEMS).map((m) => ({
+  return kept.slice(0, MAX_ITEMS).map(({ m }) => ({
     id: String(m.id).replace(/[^\w-]/g, ''),
     type: m.media_type, // IMAGE | VIDEO | CAROUSEL_ALBUM
     caption: m.caption ?? '',

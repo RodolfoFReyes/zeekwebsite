@@ -58,6 +58,7 @@ jobs:
           # Not available to pull requests from forks; the step then keeps the live posts.
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           IG_USERNAME: ${{ vars.IG_USERNAME }}   # optional repo variable
+          IG_HIDE: ${{ vars.IG_HIDE }}           # optional: post codes to hide, comma-separated
           SITE_DIR: _site
         run: node scripts/instagram-feed.mjs --live "$SITE_URL"
 
