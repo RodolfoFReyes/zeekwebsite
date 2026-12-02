@@ -1,0 +1,109 @@
+name: Deploy site
+
+# Publishes the site to GitHub Pages with Zeek's latest Instagram posts.
+# The feed and its images go straight into the deployment and are never
+# committed, so nothing Instagram-related builds up in the repo's history.
+#
+# - Push to main:    deploy the site (with a fresh feed).
+# - Every 6 hours:   fetch posts; redeploy only if they changed.
+# - Pull request:    build and fetch posts as a test; never deploys.
+# - Manual run:      Actions → Deploy site → Run workflow.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  SITE_URL: https://powrathlete.com/
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      fetched: ${{ steps.feed.outputs.fetched }}
+      changed: ${{ steps.feed.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Assemble site
+        # Only committed files, minus repo-only ones.
+        run: |
+          mkdir _site
+          git archive HEAD | tar -x -C _site
+          rm -rf _site/.github _site/scripts _site/README.md _site/.gitignore
+
+      - name: Fetch Instagram posts
+        id: feed
+        env:
+          # Not available to pull requests from forks; the step then keeps the live posts.
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USERNAME: ${{ vars.IG_USERNAME }}   # optional repo variable
+          IG_HIDE: ${{ vars.IG_HIDE }}           # optional: post codes to hide, comma-separated
+          SITE_DIR: _site
+        run: node scripts/instagram-feed.mjs --live "$SITE_URL"
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    # Only from main; scheduled runs only when the posts changed.
+    if: >-
+      github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
+      (github.event_name != 'schedule' || needs.build.outputs.changed == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # GitHub disables scheduled workflows in public repos after 60 days without
+  # repository activity, and this workflow never commits. Re-enabling it through
+  # the API resets that clock (no commits, nothing added to history).
+  keepalive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/enable"
+
+  # The site keeps showing the last good posts when Instagram can't be reached;
+  # this marks the run as failed so GitHub emails you about it.
+  feed-status:
+    needs: [build, deploy]
+    if: always() && needs.build.result == 'success' && needs.build.outputs.fetched != 'true'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: |
+          echo "::error::Instagram posts could not be fetched; the site kept its previous posts. See the 'Fetch Instagram posts' step of the build job."
+          exit 1
