@@ -591,9 +591,14 @@ class InstagramFeed extends HTMLElement {
 
     // --- autoplay ---------------------------------------------------------------------
     if (autoplay) {
-      wrapper.style.setProperty('--interval', `${Math.max(interval, 1500)}ms`);
+      // The first move comes sooner (2.5 s), so the carousel feels alive as soon as
+      // it scrolls into view; after that, the full interval.
+      const full = Math.max(interval, 1500);
+      wrapper.style.setProperty('--interval', `${Math.min(full, 2500)}ms`);
       controls.addEventListener('animationend', (e) => {
-        if (e.animationName === 'ig-fill' && !reasons.size) step(1);
+        if (e.animationName !== 'ig-fill' || reasons.size) return;
+        wrapper.style.setProperty('--interval', `${full}ms`);
+        step(1);
       });
 
       const toggle = el('button', { class: 'toggle', type: 'button', 'aria-label': 'Pause slideshow', html: ICONS.pause });
@@ -614,13 +619,23 @@ class InstagramFeed extends HTMLElement {
       const onVisibility = () => setPaused('hidden', document.hidden);
       document.addEventListener('visibilitychange', onVisibility);
       onVisibility();
-      const io = new IntersectionObserver(([entry]) => setPaused('offscreen', !entry.isIntersecting), { threshold: 0.5 });
+      const io = new IntersectionObserver(([entry]) => setPaused('offscreen', !entry.isIntersecting), { threshold: 0.3 });
       io.observe(wrapper);
       this.#cleanup.push(() => {
         document.removeEventListener('visibilitychange', onVisibility);
         io.disconnect();
       });
     }
+
+    // Start loading the photos a couple of screens before the carousel scrolls into
+    // view, so they're ready when it starts moving (lazy loading alone waits longer).
+    const preload = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      for (const img of track.querySelectorAll('img')) img.loading = 'eager';
+      preload.disconnect();
+    }, { rootMargin: '1500px 0px' });
+    preload.observe(wrapper);
+    this.#cleanup.push(() => preload.disconnect());
 
     // Start on the first real post, and keep the current post in place on resize
     // (also runs when the carousel first becomes visible).

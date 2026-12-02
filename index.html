@@ -24,6 +24,10 @@ a{color:#EEF0F4}a:hover{color:#FFFFFF}
 html{scroll-behavior:smooth}
 instagram-feed{--ig-gap:18px;--ig-radius:14px;--ig-aspect:4/5;--ig-accent:#FF3EA5;--ig-placeholder:#16141B;--ig-font:Inter,system-ui,sans-serif;--ig-dot:#3D3847;--ig-progress:linear-gradient(90deg,#A66BFF,#FF3EA5)}
 instagram-feed::part(tile){border:1px solid #332E3B}
+.tf-strip{display:flex;width:100%;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.tf-strip::-webkit-scrollbar{display:none}
+.tf-strip img{flex:0 0 100%;display:block;width:100%;height:100%;object-fit:cover;scroll-snap-align:start;scroll-snap-stop:always}
+.tf-frame>span{pointer-events:none}
 </style>
 </head>
 <body>
@@ -427,14 +431,39 @@ DM @zeekbrawler</a>
 
 </div>
 <script>
+// Transformation photos: turn each card's main photo into a swipeable strip (both
+// photos side by side, snapping), kept in sync with the thumbnails below it.
+var reduceMotion=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 document.querySelectorAll('#results article').forEach(function(card){
-  var main=card.querySelector('.tf-main'), thumbs=card.querySelectorAll('.tf-thumb');
-  thumbs.forEach(function(btn){
+  var main=card.querySelector('.tf-main'), thumbs=[].slice.call(card.querySelectorAll('.tf-thumb'));
+  if(!main||thumbs.length<2) return;
+  var frame=main.parentNode, strip=document.createElement('div');
+  frame.classList.add('tf-frame');
+  strip.className='tf-strip';
+  thumbs.forEach(function(btn,i){
+    var img=document.createElement('img');
+    img.src=btn.dataset.src;
+    img.alt=i===0?main.alt:main.alt+' (photo '+(i+1)+' of '+thumbs.length+')';
+    img.decoding='async';
+    img.draggable=false;
+    if(i>0) img.loading='lazy';
+    strip.appendChild(img);
+  });
+  frame.replaceChild(strip,main);
+  function mark(i){
+    thumbs.forEach(function(b,j){var on=j===i;b.style.borderColor=on?'#FF3EA5':'#2B2733';b.style.opacity=on?'1':'0.6';b.setAttribute('aria-pressed',on?'true':'false');});
+  }
+  thumbs.forEach(function(btn,i){
     btn.addEventListener('click',function(){
-      main.src=btn.dataset.src;
-      thumbs.forEach(function(b){var on=b===btn;b.style.borderColor=on?'#FF3EA5':'#2B2733';b.style.opacity=on?'1':'0.6';b.setAttribute('aria-pressed',on?'true':'false');});
+      strip.scrollTo({left:i*strip.clientWidth,behavior:reduceMotion?'auto':'smooth'});
+      mark(i);
     });
   });
+  var settle;
+  strip.addEventListener('scroll',function(){
+    clearTimeout(settle);
+    settle=setTimeout(function(){mark(Math.round(strip.scrollLeft/strip.clientWidth));},60);
+  },{passive:true});
 });
 // Show the Instagram section only once posts load; if the feed is missing or empty it stays hidden.
 document.addEventListener('ig-loaded',function(e){
