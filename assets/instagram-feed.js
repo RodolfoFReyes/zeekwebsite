@@ -13,12 +13,14 @@
  *   limit            Number of posts                             (default: 12)
  *   columns          Columns for grid / masonry                  (default: 3)
  *   slides-per-view  Visible slides in carousel on wide screens  (default: 3)
- *   autoplay         Carousel autoplay interval in ms, 0 = off   (default: 0)
+ *   autoplay         Carousel: ms per post, 0 = off (default: 0). Pauses on hover,
+ *                    focus, interaction, off-screen and hidden tabs; off for reduced motion.
  *   captions         hover | always | none                       (default: hover)
  *   show-header      Show profile header (boolean attribute)
  *
  * Styling (set on the element from your page's CSS)
- *   --ig-gap, --ig-radius, --ig-accent, --ig-font, --ig-text, --ig-muted, --ig-placeholder
+ *   --ig-gap, --ig-radius, --ig-accent, --ig-font, --ig-text, --ig-muted, --ig-placeholder,
+ *   --ig-dot (carousel dots), --ig-progress (timer fill; a color or gradient)
  *   ::part(header) ::part(tile) ::part(image) ::part(caption) ::part(nav)
  *
  * Events
@@ -32,6 +34,8 @@ const ICONS = {
     '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 3H9a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM5 7H3v12a2 2 0 0 0 2 2h12v-2H5z"/></svg>',
   prev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>',
   next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14z"/></svg>',
 };
 
 const STYLES = `
@@ -77,12 +81,17 @@ const STYLES = `
 
 /* Carousel */
 .carousel { position: relative; }
-.track { --per: var(--per-lg, 3); display: grid; grid-auto-flow: column; gap: var(--ig-gap, 12px);
+.viewport { position: relative; }
+.track { --per: var(--per-lg, 3); position: relative; display: grid; grid-auto-flow: column; gap: var(--ig-gap, 12px);
   grid-auto-columns: calc((100% - (var(--per) - 1) * var(--ig-gap, 12px)) / var(--per));
-  overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth;
-  overscroll-behavior-x: contain; scrollbar-width: none; }
+  overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
 .track::-webkit-scrollbar { display: none; }
 .track > * { scroll-snap-align: start; }
+.track:focus-visible { outline: 3px solid var(--ig-accent, #0095f6); outline-offset: 4px; border-radius: var(--ig-radius, 8px); }
+.loop .track { cursor: grab; }
+.track.dragging { cursor: grabbing; scroll-snap-type: none; user-select: none; }
+.track.dragging .tile { pointer-events: none; }
+.track img { -webkit-user-drag: none; }
 @container (max-width: 700px) { .track { --per: var(--per-md); } }
 @container (max-width: 420px) { .track { --per: 1.15; } }
 .nav { position: absolute; top: 50%; translate: 0 -50%; z-index: 1; width: 40px; height: 40px; padding: 9px;
@@ -93,6 +102,23 @@ const STYLES = `
 .prev { left: 8px; } .next { right: 8px; }
 @media (hover: none) { .nav { display: none; } }
 
+/* Dots double as the autoplay timer: the active one stretches and fills. */
+.controls { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: calc(var(--ig-gap, 12px) + 10px); }
+.dots { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+.dot { position: relative; width: 8px; height: 8px; padding: 0; border: 0; border-radius: 999px; cursor: pointer;
+  background: var(--ig-dot, rgba(128,128,128,.45)); transition: width .35s ease; }
+.dot::before { content: ""; position: absolute; inset: -10px -4px; } /* bigger tap target */
+.dot .fill { position: absolute; inset: 0; border-radius: inherit; transform: scaleX(0); transform-origin: left;
+  background: var(--ig-progress, var(--ig-accent, #0095f6)); }
+.dot[aria-current="true"] { width: 30px; }
+.dot[aria-current="true"] .fill { transform: scaleX(1); }
+.autoplay .dot[aria-current="true"] .fill { animation: ig-fill var(--interval) linear forwards; }
+.autoplay.paused .dot[aria-current="true"] .fill { animation-play-state: paused; }
+@keyframes ig-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.toggle { flex: none; width: 34px; height: 34px; padding: 9px; border-radius: 50%; cursor: pointer; display: grid; place-items: center;
+  border: 1px solid var(--ig-dot, rgba(128,128,128,.45)); background: transparent; color: inherit; }
+.dot:focus-visible, .toggle:focus-visible { outline: 3px solid var(--ig-accent, #0095f6); outline-offset: 3px; }
+
 /* States */
 .skeleton { aspect-ratio: 1; border-radius: var(--ig-radius, 8px); background: var(--ig-placeholder, #e5e5e5);
   animation: pulse 1.4s ease-in-out infinite; }
@@ -100,7 +126,7 @@ const STYLES = `
 .message { padding: 24px; text-align: center; color: var(--ig-muted, #737373); font-size: 14px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .track { scroll-behavior: auto; }
+  .dot { transition: none; }
   .tile img, .overlay { transition: none; }
   .tile:hover img { transform: none; }
   .skeleton { animation: none; }
@@ -147,8 +173,7 @@ class InstagramFeed extends HTMLElement {
   #data = null;
   #base = document.baseURI;
   #abort = null;
-  #autoplayTimer = null;
-  #paused = false;
+  #cleanup = []; // teardown for the current render (observers, timers, listeners)
 
   connectedCallback() {
     this.#load();
@@ -156,7 +181,7 @@ class InstagramFeed extends HTMLElement {
 
   disconnectedCallback() {
     this.#abort?.abort();
-    this.#stopAutoplay();
+    this.#teardown();
   }
 
   attributeChangedCallback(name, oldValue, newValue) {
@@ -208,7 +233,7 @@ class InstagramFeed extends HTMLElement {
 
   // --- rendering -------------------------------------------------------------
   #mount(...nodes) {
-    this.#stopAutoplay();
+    this.#teardown();
     this.#root.replaceChildren(el('style', { text: STYLES }), ...nodes);
   }
 
@@ -229,6 +254,7 @@ class InstagramFeed extends HTMLElement {
   }
 
   #render() {
+    this.#teardown(); // before building: the new layout registers its own cleanup
     const { profile } = this.#data ?? {};
     const items = (this.#data?.items ?? []).slice(0, this.#int('limit', 12, 1, 100));
     const nodes = [];
@@ -249,8 +275,7 @@ class InstagramFeed extends HTMLElement {
     const captions = this.getAttribute('captions');
     if (captions === 'always') body.classList.add('captions-always');
 
-    this.#mount(...nodes, body);
-    if (layout === 'carousel') this.#startAutoplay(body);
+    this.#root.replaceChildren(el('style', { text: STYLES }), ...nodes, body);
   }
 
   #header(p) {
@@ -326,71 +351,233 @@ class InstagramFeed extends HTMLElement {
     );
   }
 
-  #carousel(items) {
-    const per = this.#int('slides-per-view', 3, 1, 8);
-    const track = el(
-      'div',
-      {
-        class: 'track',
-        role: 'region',
-        'aria-roledescription': 'carousel',
-        'aria-label': 'Instagram posts',
-        tabindex: '0',
-        // --per-lg, not --per: an inline --per would override the narrow-width container queries.
-        style: { '--per-lg': per, '--per-md': Math.min(per, 2) },
-      },
-      items.map((i) => this.#tile(i)),
-    );
+  #teardown() {
+    for (const fn of this.#cleanup.splice(0)) fn();
+  }
 
-    const step = (dir) => {
-      const slide = track.firstElementChild;
-      if (!slide) return;
-      const gap = Number.parseFloat(getComputedStyle(track).columnGap) || 0;
-      const atEnd = track.scrollLeft + track.clientWidth >= track.scrollWidth - 2;
-      const atStart = track.scrollLeft <= 2;
-      if (dir > 0 && atEnd) track.scrollTo({ left: 0 });
-      else if (dir < 0 && atStart) track.scrollTo({ left: track.scrollWidth });
-      else track.scrollBy({ left: dir * (slide.offsetWidth + gap) });
+  // Endless carousel: the posts are rendered three times (copy, real, copy) and the
+  // scroll position is quietly moved back to the middle copy whenever it settles in
+  // an outer one, so it never visibly rewinds. Swipe, mouse drag, arrows, keyboard
+  // and dots all work; with `autoplay`, the active dot fills up as the timer.
+  #carousel(items) {
+    const n = items.length;
+    const per = this.#int('slides-per-view', 3, 1, 8);
+    const interval = this.#int('autoplay', 0, 0, 60_000);
+    const loop = n > per;
+    const autoplay = loop && interval > 0 && !prefersReducedMotion();
+
+    const tileFor = (item, isCopy) => {
+      const t = this.#tile(item);
+      t.querySelector('img')?.setAttribute('draggable', 'false');
+      if (isCopy) {
+        t.setAttribute('aria-hidden', 'true');
+        t.tabIndex = -1;
+        t.inert = true;
+      }
+      return t;
+    };
+    const track = el('div', {
+      class: 'track',
+      role: 'region',
+      'aria-roledescription': 'carousel',
+      'aria-label': 'Instagram posts',
+      tabindex: '0',
+      style: { '--per-lg': per, '--per-md': Math.min(per, 2) },
+    });
+    for (const isCopy of loop ? [true, false, true] : [false]) track.append(...items.map((i) => tileFor(i, isCopy)));
+
+    const wrapper = el('div', { class: `carousel${loop ? ' loop' : ''}${autoplay ? ' autoplay' : ''}` });
+    const viewport = el('div', { class: 'viewport' }, [track]);
+    wrapper.append(viewport);
+    if (!loop) return wrapper; // everything fits: a plain row
+
+    // --- geometry ---------------------------------------------------------------
+    const stepPx = () => track.children[1].offsetLeft - track.children[0].offsetLeft;
+    const setPx = () => track.children[n].offsetLeft - track.children[0].offsetLeft;
+    const absIndex = () => Math.round(track.scrollLeft / (stepPx() || 1));
+    const realOf = (abs) => (((abs - n) % n) + n) % n;
+    const jump = (left) => track.scrollTo({ left, behavior: 'instant' });
+    let programmatic = false; // a smooth scroll we started is in flight
+    const scrollToAbs = (abs) => {
+      programmatic = true;
+      track.scrollTo({ left: abs * stepPx(), behavior: prefersReducedMotion() ? 'instant' : 'smooth' });
     };
 
-    track.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
-      if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+    // --- dots / active post -----------------------------------------------------------
+    const dots = items.map((_, i) =>
+      el('button', { class: 'dot', type: 'button', 'aria-label': `Show post ${i + 1} of ${n}` }, [el('span', { class: 'fill' })]),
+    );
+    let active = -1;
+    const setActive = (i) => {
+      if (i === active) return;
+      dots[active]?.removeAttribute('aria-current');
+      active = i;
+      dots[i].setAttribute('aria-current', 'true'); // starting to match restarts the fill animation
+    };
+    const step = (dir) => {
+      setActive((((active + dir) % n) + n) % n);
+      scrollToAbs(absIndex() + dir);
+    };
+    const goTo = (i) => {
+      let delta = i - realOf(absIndex());
+      if (delta > n / 2) delta -= n;
+      if (delta < -n / 2) delta += n;
+      setActive(i);
+      scrollToAbs(absIndex() + delta);
+    };
+
+    // --- pausing ------------------------------------------------------------------
+    const reasons = new Set();
+    const setPaused = (reason, on) => {
+      if (on) reasons.add(reason);
+      else reasons.delete(reason);
+      wrapper.classList.toggle('paused', reasons.size > 0);
+    };
+    let idleTimer;
+    const interact = () => {
+      // Hold the timer while someone is flipping through, then carry on.
+      setPaused('interact', true);
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => setPaused('interact', false), 5000);
+    };
+
+    // --- scrolling: live dot updates, and recentring once the scroll settles -----------
+    let mouseHeld = false;
+    let touchHeld = false;
+    let settleTimer;
+    let frame = 0;
+    const settle = () => {
+      programmatic = false;
+      if (mouseHeld || touchHeld) return;
+      const W = setPx();
+      const s = stepPx();
+      const x = track.scrollLeft;
+      if (x < W - s / 2) jump(x + W);
+      else if (x >= 2 * W - s / 2) jump(x - W);
+      setActive(realOf(absIndex()));
+    };
+    track.addEventListener('scroll', () => {
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(settle, 140);
+      if (programmatic || frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        setActive(realOf(absIndex()));
+      });
     });
 
-    const wrapper = el('div', { class: 'carousel' }, [
-      el('button', { class: 'nav prev', part: 'nav', type: 'button', 'aria-label': 'Previous posts', html: ICONS.prev }),
-      track,
-      el('button', { class: 'nav next', part: 'nav', type: 'button', 'aria-label': 'Next posts', html: ICONS.next }),
-    ]);
-    wrapper.querySelector('.prev').addEventListener('click', () => step(-1));
-    wrapper.querySelector('.next').addEventListener('click', () => step(1));
-    wrapper._step = step;
+    // --- manual controls ----------------------------------------------------------------
+    const prev = el('button', { class: 'nav prev', part: 'nav', type: 'button', 'aria-label': 'Previous post', html: ICONS.prev });
+    const next = el('button', { class: 'nav next', part: 'nav', type: 'button', 'aria-label': 'Next post', html: ICONS.next });
+    prev.addEventListener('click', () => { interact(); step(-1); });
+    next.addEventListener('click', () => { interact(); step(1); });
+    viewport.append(prev, next);
+    dots.forEach((d, i) => d.addEventListener('click', () => { interact(); goTo(i); }));
 
-    // Pause autoplay while the user is interacting.
-    const pause = () => (this.#paused = true);
-    const resume = () => (this.#paused = false);
-    wrapper.addEventListener('pointerenter', pause);
-    wrapper.addEventListener('pointerleave', resume);
-    wrapper.addEventListener('focusin', pause);
-    wrapper.addEventListener('focusout', resume);
-    track.addEventListener('touchstart', pause, { passive: true });
+    track.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      e.preventDefault();
+      interact();
+      step(e.key === 'ArrowRight' ? 1 : -1);
+    });
+    track.addEventListener('wheel', interact, { passive: true });
+    track.addEventListener('touchstart', () => { touchHeld = true; interact(); }, { passive: true });
+    const touchEnd = () => { touchHeld = false; interact(); };
+    track.addEventListener('touchend', touchEnd, { passive: true });
+    track.addEventListener('touchcancel', touchEnd, { passive: true });
+
+    // Mouse drag (touch screens scroll natively). A drag doesn't count as a click.
+    let drag = null;
+    let swallowClick = false;
+    track.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      mouseHeld = true;
+      interact();
+      drag = { x: e.clientX, left: track.scrollLeft, id: e.pointerId, moved: false };
+    });
+    track.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x;
+      if (!drag.moved && Math.abs(dx) > 5) {
+        drag.moved = true;
+        track.classList.add('dragging');
+        track.setPointerCapture(drag.id);
+      }
+      if (drag.moved) track.scrollLeft = drag.left - dx;
+    });
+    const dragEnd = () => {
+      if (!drag) return;
+      mouseHeld = false;
+      if (drag.moved) {
+        swallowClick = true;
+        setTimeout(() => (swallowClick = false), 0);
+        const target = absIndex();
+        track.classList.remove('dragging');
+        setActive(realOf(target));
+        scrollToAbs(target);
+      }
+      drag = null;
+    };
+    track.addEventListener('pointerup', dragEnd);
+    track.addEventListener('pointercancel', dragEnd);
+    track.addEventListener('click', (e) => {
+      if (!swallowClick) return;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+
+    const controls = el('div', { class: 'controls' }, [el('div', { class: 'dots' }, dots)]);
+    wrapper.append(controls);
+
+    // --- autoplay ---------------------------------------------------------------------
+    if (autoplay) {
+      wrapper.style.setProperty('--interval', `${Math.max(interval, 1500)}ms`);
+      controls.addEventListener('animationend', (e) => {
+        if (e.animationName === 'ig-fill' && !reasons.size) step(1);
+      });
+
+      const toggle = el('button', { class: 'toggle', type: 'button', 'aria-label': 'Pause slideshow', html: ICONS.pause });
+      toggle.addEventListener('click', () => {
+        const stop = !reasons.has('user');
+        setPaused('user', stop);
+        toggle.innerHTML = stop ? ICONS.play : ICONS.pause;
+        toggle.setAttribute('aria-label', stop ? 'Play slideshow' : 'Pause slideshow');
+      });
+      controls.append(toggle);
+
+      wrapper.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && setPaused('hover', true));
+      wrapper.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && setPaused('hover', false));
+      // Keyboard focus holds the slideshow; a mouse click or drag shouldn't hold it forever.
+      wrapper.addEventListener('focusin', (e) => e.target.matches(':focus-visible') && setPaused('focus', true));
+      wrapper.addEventListener('focusout', (e) => !wrapper.contains(e.relatedTarget) && setPaused('focus', false));
+
+      const onVisibility = () => setPaused('hidden', document.hidden);
+      document.addEventListener('visibilitychange', onVisibility);
+      onVisibility();
+      const io = new IntersectionObserver(([entry]) => setPaused('offscreen', !entry.isIntersecting), { threshold: 0.5 });
+      io.observe(wrapper);
+      this.#cleanup.push(() => {
+        document.removeEventListener('visibilitychange', onVisibility);
+        io.disconnect();
+      });
+    }
+
+    // Start on the first real post, and keep the current post in place on resize
+    // (also runs when the carousel first becomes visible).
+    const ro = new ResizeObserver(() => {
+      if (!stepPx()) return;
+      jump((n + Math.max(active, 0)) * stepPx());
+      if (active < 0) setActive(0);
+    });
+    ro.observe(track);
+    this.#cleanup.push(() => {
+      ro.disconnect();
+      clearTimeout(idleTimer);
+      clearTimeout(settleTimer);
+      cancelAnimationFrame(frame);
+    });
 
     return wrapper;
-  }
-
-  #startAutoplay(wrapper) {
-    const ms = this.#int('autoplay', 0, 0, 60_000);
-    if (!ms || prefersReducedMotion()) return;
-    this.#paused = false;
-    this.#autoplayTimer = setInterval(() => {
-      if (!this.#paused && !document.hidden) wrapper._step(1);
-    }, Math.max(ms, 1500));
-  }
-
-  #stopAutoplay() {
-    clearInterval(this.#autoplayTimer);
-    this.#autoplayTimer = null;
   }
 }
 
