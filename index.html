@@ -22,7 +22,7 @@ body{margin:0;background:#0A090D}
 a{color:#EEF0F4}a:hover{color:#FFFFFF}
 @media (max-width: 640px){.site-header{position:static !important}.site-links{column-gap:20px !important;font-size:13px !important}}
 html{scroll-behavior:smooth}
-instagram-feed{--ig-gap:16px;--ig-radius:6px;--ig-accent:#FF3EA5;--ig-placeholder:#16141B;--ig-font:Inter,system-ui,sans-serif;--ig-dot:#3D3847;--ig-progress:linear-gradient(90deg,#A66BFF,#FF3EA5)}
+instagram-feed{--ig-gap:18px;--ig-radius:14px;--ig-aspect:4/5;--ig-accent:#FF3EA5;--ig-placeholder:#16141B;--ig-font:Inter,system-ui,sans-serif;--ig-dot:#3D3847;--ig-progress:linear-gradient(90deg,#A66BFF,#FF3EA5)}
 instagram-feed::part(tile){border:1px solid #332E3B}
 </style>
 </head>
@@ -397,7 +397,7 @@ instagram-feed::part(tile){border:1px solid #332E3B}
 </div>
 <a href="https://www.instagram.com/zeekbrawler/" target="_blank" rel="noopener" style="text-decoration: none; border: 1px solid #4A4556; font-weight: 700; font-size: 15px; letter-spacing: 0.06em; text-transform: uppercase; padding: 14px 24px; border-radius: 4px">Follow on Instagram</a>
 </div>
-<instagram-feed src="instagram/feed.json" layout="carousel" limit="12" slides-per-view="4" autoplay="5000" captions="hover"></instagram-feed>
+<instagram-feed src="instagram/feed.json" layout="carousel" limit="12" slides-per-view="5" curve="1" autoplay="5000" captions="hover"></instagram-feed>
 </div>
 </section>
 

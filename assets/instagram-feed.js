@@ -17,10 +17,15 @@
  *                    focus, interaction, off-screen and hidden tabs; off for reduced motion.
  *   captions         hover | always | none                       (default: hover)
  *   show-header      Show profile header (boolean attribute)
+ *   curve            Carousel: 0–1, curved "inside of a cylinder" look (default: 0)
+ *
+ * Carousel: endless loop with an eased glide; navigate by swipe, mouse drag,
+ * arrow keys or the dots (which double as the autoplay timer).
  *
  * Styling (set on the element from your page's CSS)
  *   --ig-gap, --ig-radius, --ig-accent, --ig-font, --ig-text, --ig-muted, --ig-placeholder,
- *   --ig-dot (carousel dots), --ig-progress (timer fill; a color or gradient)
+ *   --ig-dot (carousel dots), --ig-progress (timer fill; a color or gradient),
+ *   --ig-aspect (tile shape, e.g. 4/5; default 1)
  *   ::part(header) ::part(tile) ::part(image) ::part(caption) ::part(nav)
  *
  * Events
@@ -54,7 +59,7 @@ const STYLES = `
 .tile { position: relative; display: block; overflow: hidden; border-radius: var(--ig-radius, 8px);
   background: var(--ig-placeholder, #e5e5e5); color: #fff; text-decoration: none; }
 .tile img { display: block; width: 100%; height: auto; transition: transform .35s ease; }
-.square { aspect-ratio: 1; }
+.square { aspect-ratio: var(--ig-aspect, 1); }
 .square img { height: 100%; object-fit: cover; }
 .tile:hover img { transform: scale(1.04); }
 .tile:focus-visible { outline: 3px solid var(--ig-accent, #0095f6); outline-offset: 2px; }
@@ -90,17 +95,15 @@ const STYLES = `
 .track:focus-visible { outline: 3px solid var(--ig-accent, #0095f6); outline-offset: 4px; border-radius: var(--ig-radius, 8px); }
 .loop .track { cursor: grab; }
 .track.dragging { cursor: grabbing; scroll-snap-type: none; user-select: none; }
+.track.gliding { scroll-snap-type: none; } /* our eased animation moves it; snapping would fight it */
+/* Curved ("inside of a cylinder") presentation: JS sets each tile's tilt and size. */
+.curved .track > * { scroll-snap-align: center; will-change: transform; backface-visibility: hidden; }
+.curved .viewport { -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); }
 .track.dragging .tile { pointer-events: none; }
 .track img { -webkit-user-drag: none; }
 @container (max-width: 700px) { .track { --per: var(--per-md); } }
 @container (max-width: 420px) { .track { --per: 1.15; } }
-.nav { position: absolute; top: 50%; translate: 0 -50%; z-index: 1; width: 40px; height: 40px; padding: 9px;
-  border: 0; border-radius: 50%; background: rgba(255,255,255,.92); color: #111; cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0,0,0,.2); display: grid; place-items: center; }
-.nav:hover { background: #fff; }
-.nav:focus-visible { outline: 3px solid var(--ig-accent, #0095f6); outline-offset: 2px; }
-.prev { left: 8px; } .next { right: 8px; }
-@media (hover: none) { .nav { display: none; } }
 
 /* Dots double as the autoplay timer: the active one stretches and fills. */
 .controls { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: calc(var(--ig-gap, 12px) + 10px); }
@@ -365,6 +368,8 @@ class InstagramFeed extends HTMLElement {
     const interval = this.#int('autoplay', 0, 0, 60_000);
     const loop = n > per;
     const autoplay = loop && interval > 0 && !prefersReducedMotion();
+    // curve: 0 = flat row, 1 = full curve (edges tilt toward the viewer and grow).
+    const curve = loop ? Math.min(1, Math.max(0, Number.parseFloat(this.getAttribute('curve')) || 0)) : 0;
 
     const tileFor = (item, isCopy) => {
       const t = this.#tile(item);
@@ -386,7 +391,7 @@ class InstagramFeed extends HTMLElement {
     });
     for (const isCopy of loop ? [true, false, true] : [false]) track.append(...items.map((i) => tileFor(i, isCopy)));
 
-    const wrapper = el('div', { class: `carousel${loop ? ' loop' : ''}${autoplay ? ' autoplay' : ''}` });
+    const wrapper = el('div', { class: `carousel${loop ? ' loop' : ''}${autoplay ? ' autoplay' : ''}${curve ? ' curved' : ''}` });
     const viewport = el('div', { class: 'viewport' }, [track]);
     wrapper.append(viewport);
     if (!loop) return wrapper; // everything fits: a plain row
@@ -394,13 +399,37 @@ class InstagramFeed extends HTMLElement {
     // --- geometry ---------------------------------------------------------------
     const stepPx = () => track.children[1].offsetLeft - track.children[0].offsetLeft;
     const setPx = () => track.children[n].offsetLeft - track.children[0].offsetLeft;
-    const absIndex = () => Math.round(track.scrollLeft / (stepPx() || 1));
+    // Scroll position that brings post `abs` into place: its left edge, or its centre when curved.
+    const offset0 = () => (curve ? (track.children[0].offsetWidth - track.clientWidth) / 2 : 0);
+    const posOf = (abs) => abs * stepPx() + offset0();
+    const absIndex = () => Math.round((track.scrollLeft - offset0()) / (stepPx() || 1));
     const realOf = (abs) => (((abs - n) % n) + n) % n;
     const jump = (left) => track.scrollTo({ left, behavior: 'instant' });
-    let programmatic = false; // a smooth scroll we started is in flight
+    // Eased glide between posts (the browser's own smooth scroll is quick and abrupt).
+    let programmatic = false; // a glide we started is in flight
+    let glide = 0;
+    const GLIDE_MS = 700;
+    const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2); // ease-in-out cubic
+    const stopGlide = () => {
+      cancelAnimationFrame(glide);
+      glide = 0;
+      track.classList.remove('gliding');
+    };
     const scrollToAbs = (abs) => {
+      const to = posOf(abs);
+      stopGlide();
       programmatic = true;
-      track.scrollTo({ left: abs * stepPx(), behavior: prefersReducedMotion() ? 'instant' : 'smooth' });
+      if (prefersReducedMotion()) return jump(to);
+      const from = track.scrollLeft;
+      const start = performance.now();
+      track.classList.add('gliding');
+      const frameStep = (now) => {
+        const t = Math.min(1, (now - start) / GLIDE_MS);
+        track.scrollLeft = from + (to - from) * ease(t);
+        if (t < 1) glide = requestAnimationFrame(frameStep);
+        else stopGlide();
+      };
+      glide = requestAnimationFrame(frameStep);
     };
 
     // --- dots / active post -----------------------------------------------------------
@@ -447,31 +476,59 @@ class InstagramFeed extends HTMLElement {
     let settleTimer;
     let frame = 0;
     const settle = () => {
+      if (glide) return; // still gliding; the last frame's scroll event settles it
       programmatic = false;
       if (mouseHeld || touchHeld) return;
       const W = setPx();
       const s = stepPx();
-      const x = track.scrollLeft;
-      if (x < W - s / 2) jump(x + W);
-      else if (x >= 2 * W - s / 2) jump(x - W);
+      const x = track.scrollLeft - offset0();
+      if (x < W - s / 2) jump(track.scrollLeft + W);
+      else if (x >= 2 * W - s / 2) jump(track.scrollLeft - W);
       setActive(realOf(absIndex()));
     };
+    // Each tile is tilted and scaled by its distance from the centre, so the row reads
+    // as the inside of a cylinder. Strength eases off as fewer tiles fit (flat on phones).
+    let curveStrength = 0;
+    const renderCurve = () => {
+      if (!curveStrength) return;
+      const half = track.clientWidth / 2;
+      const center = track.scrollLeft + half;
+      for (const t of track.children) {
+        const d = Math.max(-1.6, Math.min(1.6, (t.offsetLeft + t.offsetWidth / 2 - center) / half));
+        const k = curveStrength;
+        // Growing tiles get wider; push each outward by roughly the growth of the tiles
+        // between it and the centre, so the gaps stay even.
+        const tx = d * Math.abs(d) * k * t.offsetWidth * 0.24;
+        t.style.transform = `translateX(${tx.toFixed(1)}px) perspective(1100px) rotateY(${(-d * 34 * k).toFixed(2)}deg) scale(${(1 + 0.5 * k * d * d).toFixed(4)})`;
+        t.style.zIndex = String(Math.round(Math.abs(d) * 10)); // nearer (edge) tiles in front
+      }
+    };
+    const measureCurve = () => {
+      if (!curve) return;
+      const visible = track.clientWidth / (stepPx() || 1);
+      curveStrength = curve * Math.max(0, Math.min(1, (visible - 1.6) / 3));
+      if (!curveStrength) {
+        for (const t of track.children) t.style.transform = t.style.zIndex = '';
+        track.style.paddingBlock = '';
+        return;
+      }
+      // Room above and below for the enlarged edge tiles (the scroller clips overflow).
+      const h = track.children[0].offsetHeight;
+      track.style.paddingBlock = `${Math.ceil((0.5 * curveStrength * 0.81 * h) / 2) + 6}px`;
+    };
+
     track.addEventListener('scroll', () => {
       clearTimeout(settleTimer);
       settleTimer = setTimeout(settle, 140);
-      if (programmatic || frame) return;
+      if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        setActive(realOf(absIndex()));
+        renderCurve();
+        if (!programmatic) setActive(realOf(absIndex()));
       });
     });
 
     // --- manual controls ----------------------------------------------------------------
-    const prev = el('button', { class: 'nav prev', part: 'nav', type: 'button', 'aria-label': 'Previous post', html: ICONS.prev });
-    const next = el('button', { class: 'nav next', part: 'nav', type: 'button', 'aria-label': 'Next post', html: ICONS.next });
-    prev.addEventListener('click', () => { interact(); step(-1); });
-    next.addEventListener('click', () => { interact(); step(1); });
-    viewport.append(prev, next);
     dots.forEach((d, i) => d.addEventListener('click', () => { interact(); goTo(i); }));
 
     track.addEventListener('keydown', (e) => {
@@ -480,8 +537,8 @@ class InstagramFeed extends HTMLElement {
       interact();
       step(e.key === 'ArrowRight' ? 1 : -1);
     });
-    track.addEventListener('wheel', interact, { passive: true });
-    track.addEventListener('touchstart', () => { touchHeld = true; interact(); }, { passive: true });
+    track.addEventListener('wheel', () => { stopGlide(); interact(); }, { passive: true });
+    track.addEventListener('touchstart', () => { stopGlide(); touchHeld = true; interact(); }, { passive: true });
     const touchEnd = () => { touchHeld = false; interact(); };
     track.addEventListener('touchend', touchEnd, { passive: true });
     track.addEventListener('touchcancel', touchEnd, { passive: true });
@@ -491,6 +548,7 @@ class InstagramFeed extends HTMLElement {
     let swallowClick = false;
     track.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      stopGlide();
       mouseHeld = true;
       interact();
       drag = { x: e.clientX, left: track.scrollLeft, id: e.pointerId, moved: false };
@@ -566,8 +624,10 @@ class InstagramFeed extends HTMLElement {
     // (also runs when the carousel first becomes visible).
     const ro = new ResizeObserver(() => {
       if (!stepPx()) return;
-      jump((n + Math.max(active, 0)) * stepPx());
+      measureCurve();
+      jump(posOf(n + Math.max(active, 0)));
       if (active < 0) setActive(0);
+      renderCurve();
     });
     ro.observe(track);
     this.#cleanup.push(() => {
@@ -575,6 +635,7 @@ class InstagramFeed extends HTMLElement {
       clearTimeout(idleTimer);
       clearTimeout(settleTimer);
       cancelAnimationFrame(frame);
+      stopGlide();
     });
 
     return wrapper;
