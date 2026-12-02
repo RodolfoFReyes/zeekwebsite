@@ -26,7 +26,7 @@
  *   --ig-gap, --ig-radius, --ig-accent, --ig-font, --ig-text, --ig-muted, --ig-placeholder,
  *   --ig-dot (carousel dots), --ig-progress (timer fill; a color or gradient),
  *   --ig-aspect (tile shape, e.g. 4/5; default 1)
- *   ::part(header) ::part(tile) ::part(image) ::part(caption) ::part(nav)
+ *   ::part(header) ::part(tile) ::part(image) ::part(caption)
  *
  * Events
  *   ig-loaded (detail: feed data), ig-error (detail: Error)
