@@ -146,12 +146,10 @@ async function fetchPosts(token, igId) {
     next = body.paging?.next ?? null;
   }
 
-  for (const { m, reason } of excluded) console.log(`Excluded ${shortcodeOf(m.permalink) ?? m.id}: ${reason}`);
-  console.log(`Posts checked: ${kept.length + excluded.length}; kept ${Math.min(kept.length, MAX_ITEMS)}, excluded ${excluded.length}.`);
-  // One line per kept post, so exclusions can be checked against the profile.
-  for (const { m } of kept.slice(0, MAX_ITEMS)) {
-    console.log(`  kept ${shortcodeOf(m.permalink) ?? m.id}  ${m.media_product_type ?? m.media_type}  shared_to_feed=${m.is_shared_to_feed ?? 'n/a'}`);
-  }
+  // Counts only: Actions logs are public on a public repo, and listing excluded
+  // posts would point straight at trial reels and hidden posts.
+  const trial = excluded.filter((e) => e.reason.startsWith('not shared')).length;
+  console.log(`Posts checked: ${kept.length + excluded.length}; kept ${Math.min(kept.length, MAX_ITEMS)}; excluded ${excluded.length} (trial reels: ${trial}, hidden: ${excluded.length - trial}).`);
 
   const imageOf = (m) => (m.media_type === 'VIDEO' ? m.thumbnail_url : m.media_url);
   return kept.slice(0, MAX_ITEMS).map(({ m }) => ({
