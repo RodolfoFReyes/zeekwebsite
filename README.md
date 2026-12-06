@@ -65,6 +65,7 @@ Every run logs the token's permissions and warns if it has more than the feed ne
   removes the app in Instagram (*Settings → Website permissions → Apps and websites*).
 - Local preview with sample posts: `node scripts/instagram-feed.mjs --mock`, then serve the folder
   (for example `python3 -m http.server`) and delete `instagram/` afterwards (it's git-ignored either way).
+- **Collab posts** that someone else created and Zeek accepted are included, mixed in by date (`IG_HIDE` works on them too).
 - **Trial reels** are skipped automatically (reels not shared to the feed). To hide any other post, add a repository
   **variable** `IG_HIDE` with the post's code (the part after `/p/` or `/reel/` in its link); separate several with
   commas. It disappears on the next run. Logs only ever show counts, never which posts were hidden.
