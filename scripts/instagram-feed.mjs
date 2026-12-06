@@ -2,7 +2,7 @@
 // Builds the Instagram feed for the site at deploy time. Runs in GitHub Actions
 // (see .github/workflows/deploy.yml); no dependencies, Node 22+.
 //
-//   node scripts/instagram-feed.mjs                     fetch posts -> <SITE_DIR>/instagram/
+//   node scripts/instagram-feed.mjs                     fetch posts (own + accepted collabs) -> <SITE_DIR>/instagram/
 //   node scripts/instagram-feed.mjs --live <site-url>   same, and if Instagram fails, copy the
 //                                                       feed from the live site instead; also
 //                                                       reports whether posts changed vs. live
@@ -150,16 +150,51 @@ async function fetchPosts(token, igId) {
   // posts would point straight at trial reels and hidden posts.
   const trial = excluded.filter((e) => e.reason.startsWith('not shared')).length;
   console.log(`Posts checked: ${kept.length + excluded.length}; kept ${Math.min(kept.length, MAX_ITEMS)}; excluded ${excluded.length} (trial reels: ${trial}, hidden: ${excluded.length - trial}).`);
+  return kept.slice(0, MAX_ITEMS).map(({ m }) => m);
+}
 
+// Collab posts created by someone else that this account accepted. They show on the
+// profile but aren't in /media (that only lists posts the account owns). Optional:
+// if Meta rejects the request, the feed carries on with the account's own posts.
+async function fetchCollabPosts(token, igId) {
+  const base = 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp';
+  let fields = `${base},children{media_type,media_url,thumbnail_url}`;
+  const url = () => graphUrl(`${igId}/collaborative_media`, token, { fields, limit: Math.min(50, MAX_ITEMS * 2) });
+  try {
+    let body;
+    try {
+      body = await getJson(url());
+    } catch (err) {
+      if (err.code !== 100) throw err; // children may not be offered here; retry without
+      fields = base;
+      body = await getJson(url());
+    }
+    const all = body.data ?? [];
+    const kept = all.filter((m) => !exclusionReason(m));
+    console.log(`Collab posts checked: ${all.length}; hidden ${all.length - kept.length}.`);
+    return kept;
+  } catch (err) {
+    console.warn(`Collab posts skipped (not fatal): ${err.message}`);
+    return [];
+  }
+}
+
+// Newest first across own and collab posts, without duplicates, capped at MAX_ITEMS.
+function mergePosts(own, collab) {
+  const seen = new Set();
   const imageOf = (m) => (m.media_type === 'VIDEO' ? m.thumbnail_url : m.media_url);
-  return kept.slice(0, MAX_ITEMS).map(({ m }) => ({
-    id: String(m.id).replace(/[^\w-]/g, ''),
-    type: m.media_type, // IMAGE | VIDEO | CAROUSEL_ALBUM
-    caption: m.caption ?? '',
-    permalink: m.permalink,
-    timestamp: m.timestamp,
-    source: imageOf(m) || m.children?.data?.map(imageOf).find(Boolean) || null,
-  }));
+  return [...own, ...collab]
+    .filter((m) => !seen.has(m.id) && seen.add(m.id))
+    .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))
+    .slice(0, MAX_ITEMS)
+    .map((m) => ({
+      id: String(m.id).replace(/[^\w-]/g, ''),
+      type: m.media_type, // IMAGE | VIDEO | CAROUSEL_ALBUM
+      caption: m.caption ?? '',
+      permalink: m.permalink,
+      timestamp: m.timestamp,
+      source: imageOf(m) || m.children?.data?.map(imageOf).find(Boolean) || null,
+    }));
 }
 
 async function fetchProfile(token, igId) {
@@ -243,7 +278,8 @@ async function build({ mock, live }) {
     const token = requireToken();
     await checkPermissions(token);
     const account = await resolveAccount(token);
-    const [posts, profile] = await Promise.all([fetchPosts(token, account.id), fetchProfile(token, account.id)]);
+    const [own, collab, profile] = await Promise.all([fetchPosts(token, account.id), fetchCollabPosts(token, account.id), fetchProfile(token, account.id)]);
+    const posts = mergePosts(own, collab);
     const feed = await writeFeed(profile, posts);
     const changed = !liveFeed || !sameFeed(feed, liveFeed);
     console.log(`Fetched ${feed.items.length} posts${live ? (changed ? '; changed since last deploy.' : '; same as the live site.') : '.'}`);
