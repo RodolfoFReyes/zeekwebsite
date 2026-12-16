@@ -109,13 +109,14 @@ const STYLES = `
 
 /* Dots double as the autoplay timer: the active one stretches and fills. */
 .controls { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: calc(var(--ig-gap, 12px) + 10px); }
-.dots { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; }
+.dots { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 16px; }
 .dot { position: relative; width: 8px; height: 8px; padding: 0; border: 0; border-radius: 999px; cursor: pointer;
   background: var(--ig-dot, rgba(128,128,128,.45)); transition: width .35s ease; }
-.dot::before { content: ""; position: absolute; inset: -12px -5px; } /* bigger tap target */
+.dot::before { content: ""; position: absolute; inset: -12px -8px; } /* bigger tap target */
 .dot .fill { position: absolute; inset: 0; border-radius: inherit; transform: scaleX(0); transform-origin: left;
   background: var(--ig-progress, var(--ig-accent, #0095f6)); }
 .dot[aria-current="true"] { width: 30px; }
+@media (max-width: 480px) { .dot[aria-current="true"] { width: 16px; } } /* 12 dots fit on one line */
 .dot[aria-current="true"] .fill { transform: scaleX(1); }
 .autoplay .dot[aria-current="true"] .fill { animation: ig-fill var(--interval) linear forwards; }
 .autoplay.paused .dot[aria-current="true"] .fill { animation-play-state: paused; }
