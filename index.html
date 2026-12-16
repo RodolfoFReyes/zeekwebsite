@@ -68,6 +68,7 @@ instagram-feed{--ig-gap:18px;--ig-radius:14px;--ig-aspect:4/5;--ig-accent:#FF3EA
 instagram-feed::part(tile){border:1px solid #332E3B}
 .tf-strip{display:flex;width:100%;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
 .tf-strip::-webkit-scrollbar{display:none}
+.tf-strip:focus-visible{outline:3px solid #FF3EA5;outline-offset:-3px}
 .tf-strip img{flex:0 0 100%;display:block;width:100%;height:100%;object-fit:cover;scroll-snap-align:start;scroll-snap-stop:always}
 .tf-frame>span{pointer-events:none}
 </style>
@@ -471,6 +472,7 @@ DM @zeekbrawler</a>
 </div>
 <div style="max-width: 1240px; margin: 0 auto; padding: 0 24px 24px; font-size: 12px; color: #8E929B">
 <a href="https://brainwavelabs.app" data-goatcounter-click="brainwave-labs-footer" data-goatcounter-title="brainwavelabs.app (footer)" target="_blank" rel="noopener" style="color: inherit; text-decoration: none; display: inline-block; padding: 6px 0">Powered by Brainwave Labs LLC<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"> (opens in a new tab)</span></a>
+<a href="/privacy.html" style="color: inherit; display: inline-block; padding: 6px 0; margin-left: 20px">Privacy</a>
 </div>
 </footer>
 
@@ -485,6 +487,9 @@ document.querySelectorAll('#results article').forEach(function(card){
   var frame=main.parentNode, strip=document.createElement('div');
   frame.classList.add('tf-frame');
   strip.className='tf-strip';
+  strip.tabIndex=0; // scrollable with the arrow keys
+  strip.setAttribute('role','group');
+  strip.setAttribute('aria-label','Photos, use the arrow keys to see more: '+main.alt);
   thumbs.forEach(function(btn,i){
     var img=document.createElement('img');
     img.src=btn.dataset.src;
